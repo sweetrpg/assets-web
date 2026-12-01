@@ -1,3 +1,15 @@
+## [0.15.4] - 2026-12-01
+
+### 🐛 Bug Fixes
+
+- *(deps)* Require sweetrpg-web-core 0.2.2
+- *(cache)* Use the RedisCache backend name
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.15.3
+- Commit lockfile updates as sweetrpg-ci through the GitHub API
+- Update dependencies (uv lock --upgrade)
 ## [0.15.3] - 2026-11-28
 
 ### 🐛 Bug Fixes
