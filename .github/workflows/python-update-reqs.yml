@@ -13,26 +13,52 @@ on:
             - "pyproject.toml"
 
 permissions:
-    contents: write
+    contents: read
 
 jobs:
     update-lock:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
             - uses: astral-sh/setup-uv@v7
               with:
                   python-version: "3.14"
             - name: update-lock
+              id: update_lock
               run: |
-                  git config --global user.email "ci@sweetrpg.com"
-                  git config --global user.name "SweetRPG Requirement Updater"
-                  git checkout ${{ github.head_ref || github.ref_name }}
                   uv lock --upgrade
                   if git diff --quiet uv.lock; then
                       echo "No dependency updates"
                       exit 0
                   fi
-                  git add uv.lock
-                  git commit -m "chore: update dependencies (uv lock --upgrade)"
-                  git push origin
+                  echo "changed=true" >> "$GITHUB_OUTPUT"
+            - name: Generate token
+              id: ci_token
+              if: steps.update_lock.outputs.changed == 'true'
+              uses: actions/create-github-app-token@v3
+              with:
+                  app-id: ${{ secrets.SRPG_CI_APP_ID }}
+                  private-key: ${{ secrets.SRPG_CI_PRIVATE_KEY }}
+                  permission-contents: write
+            # createCommitOnBranch commits are signed by GitHub and attributed to the app.
+            - name: Commit uv.lock (signed via GitHub API)
+              if: steps.update_lock.outputs.changed == 'true'
+              env:
+                  GH_TOKEN: ${{ steps.ci_token.outputs.token }}
+                  BRANCH: ${{ github.head_ref || github.ref_name }}
+              run: |
+                  # The lockfile goes through stdin: Linux caps a single argument at 128 KiB.
+                  base64 -w0 uv.lock | jq -R \
+                      --arg query 'mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }' \
+                      --arg repo "$GITHUB_REPOSITORY" \
+                      --arg branch "$BRANCH" \
+                      --arg headOid "$(git rev-parse HEAD)" \
+                      '{query: $query, variables: {input: {
+                          branch: {repositoryNameWithOwner: $repo, branchName: $branch},
+                          message: {headline: "chore: update dependencies (uv lock --upgrade)"},
+                          expectedHeadOid: $headOid,
+                          fileChanges: {additions: [{path: "uv.lock", contents: .}]}
+                      }}}' \
+                      | gh api graphql --input -
