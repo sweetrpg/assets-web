@@ -63,7 +63,10 @@ jobs:
                   new_blob=$(git hash-object uv.lock)
                   repo_api="repos/$GITHUB_REPOSITORY"
 
-                  branch_oid=$(gh api "$repo_api/git/ref/heads/$BRANCH" --jq .object.sha 2>/dev/null || true)
+                  # matching-refs answers 200 with an empty list when the branch is absent; git/ref would
+                  # print a 404 error body on stdout.
+                  branch_oid=$(gh api "$repo_api/git/matching-refs/heads/$BRANCH" \
+                      --jq ".[] | select(.ref == \"refs/heads/$BRANCH\") | .object.sha")
                   if [ -n "$branch_oid" ]; then
                       parent=$(gh api "$repo_api/commits/$branch_oid" --jq '.parents[0].sha')
                       blob=$(gh api "$repo_api/git/trees/$branch_oid" --jq '.tree[] | select(.path == "uv.lock") | .sha')
