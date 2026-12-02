@@ -1,3 +1,17 @@
+## [0.16.0] - 2026-12-02
+
+### 🚀 Features
+
+- *(reclaim)* Accept hashed pending asset ids from catalog-api
+
+### 🐛 Bug Fixes
+
+- *(ci)* Look up the lockfile update branch without a 404 body
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.15.4
+- Open lockfile updates as pull requests
 ## [0.15.4] - 2026-12-01
 
 ### 🐛 Bug Fixes
