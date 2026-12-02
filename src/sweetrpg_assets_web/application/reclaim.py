@@ -10,7 +10,9 @@ independent sources still claims it: the edit-session store (a live session) and
 see reclaim_staged_assets's docstring.
 """
 
+import hashlib
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import redis
@@ -91,7 +93,8 @@ def _referenced_by_live_session(client: redis.Redis, owner_ids: set[str], asset_
     return False
 
 
-def _fetch_pending_staged_ids() -> tuple[set[str], set[str]]:
+def _fetch_pending_staged_ids() -> tuple[Callable[[str], bool], Callable[[str], bool]]:
+    """Returns one predicate per staged kind (cover, sample): does a pending submission claim this id?"""
     base_url = current_app.config.get("CATALOG_API_URL")
     if not base_url:
         raise RuntimeError("CATALOG_API_URL is not configured")
@@ -101,15 +104,32 @@ def _fetch_pending_staged_ids() -> tuple[set[str], set[str]]:
     body = resp.json()
     if not isinstance(body, dict):
         raise RuntimeError("pending staged assets response is not an object")
-    return _id_set(body, "coverAssetIds"), _id_set(body, "sampleAssetIds")
+    return _pending_matcher(body, "coverAsset"), _pending_matcher(body, "sampleAsset")
 
 
-def _id_set(body: dict, key: str) -> set[str]:
+def _pending_matcher(body: dict, prefix: str) -> Callable[[str], bool]:
+    """catalog-api reports pending ids as SHA-256 hashes (`<prefix>Hashes`); releases that predate
+    that still send the raw ids (`<prefix>Ids`). The hashes win when present. Every key that is
+    present must be valid, so a malformed hash list can't silently fall back to the other form."""
+    hashes = _string_list(body, f"{prefix}Hashes")
+    ids = _string_list(body, f"{prefix}Ids")
+    if hashes is not None:
+        hash_set = {h.lower() for h in hashes}
+        return lambda asset_id: hashlib.sha256(asset_id.encode("utf-8")).hexdigest() in hash_set
+    if ids is not None:
+        id_set = set(ids)
+        return lambda asset_id: asset_id in id_set
+    raise RuntimeError(f"pending staged assets response: neither {prefix}Hashes nor {prefix}Ids is present")
+
+
+def _string_list(body: dict, key: str) -> list[str] | None:
     # Anything but a list of strings must abort: read as "nothing pending", it would delete files.
-    ids = body.get(key)
-    if not isinstance(ids, list) or not all(isinstance(item, str) for item in ids):
+    if key not in body:
+        return None
+    items = body[key]
+    if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
         raise RuntimeError(f"pending staged assets response: {key} is not an array of strings")
-    return set(ids)
+    return items
 
 
 def reclaim_staged_assets() -> list[str]:
@@ -120,14 +140,14 @@ def reclaim_staged_assets() -> list[str]:
 
     Returns the "<kind>/<id>" identifiers actually deleted.
     """
-    pending_covers, pending_samples = _fetch_pending_staged_ids()
+    is_pending_cover, is_pending_sample = _fetch_pending_staged_ids()
     session_client = _edit_session_client()
 
     deleted = []
-    for kind, pending_ids in (("cover-staged", pending_covers), ("sample-staged", pending_samples)):
+    for kind, is_pending in (("cover-staged", is_pending_cover), ("sample-staged", is_pending_sample)):
         is_cover = kind == "cover-staged"
         for asset_id in _list_staged_ids(kind):
-            if asset_id in pending_ids:
+            if is_pending(asset_id):
                 continue
             owner_ids = _staged_owner_ids(kind, asset_id)
             if _referenced_by_live_session(session_client, owner_ids, asset_id, is_cover):
