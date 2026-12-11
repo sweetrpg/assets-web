@@ -14,91 +14,9 @@ on:
 
 permissions:
     contents: read
-
-# One run at a time so two triggers don't race on the update branch.
-concurrency:
-    group: update-lockfile
-    cancel-in-progress: false
+    id-token: write
 
 jobs:
     update-lock:
-        runs-on: ubuntu-latest
-        steps:
-            - uses: actions/checkout@v7
-              with:
-                  ref: ${{ github.event.repository.default_branch }}
-                  persist-credentials: false
-            - uses: astral-sh/setup-uv@v7
-              with:
-                  python-version: "3.14"
-            - name: update-lock
-              id: update_lock
-              run: |
-                  uv lock --upgrade
-                  if git diff --quiet uv.lock; then
-                      echo "No dependency updates"
-                      exit 0
-                  fi
-                  echo "changed=true" >> "$GITHUB_OUTPUT"
-            - name: Generate token
-              id: ci_token
-              if: steps.update_lock.outputs.changed == 'true'
-              uses: actions/create-github-app-token@v3
-              with:
-                  app-id: ${{ secrets.SRPG_CI_APP_ID }}
-                  private-key: ${{ secrets.SRPG_CI_PRIVATE_KEY }}
-                  permission-contents: write
-                  permission-pull-requests: write
-            # The app token (not GITHUB_TOKEN) makes CI run on the pull request. The commit goes
-            # through createCommitOnBranch so GitHub signs it as the app; the update branch is reset
-            # to the base head on each change, so it never holds more than one commit.
-            - name: Commit uv.lock to the update branch and open the pull request
-              if: steps.update_lock.outputs.changed == 'true'
-              env:
-                  GH_TOKEN: ${{ steps.ci_token.outputs.token }}
-                  BASE: ${{ github.event.repository.default_branch }}
-                  BRANCH: chore/update-lockfile
-              run: |
-                  base_oid=$(git rev-parse HEAD)
-                  new_blob=$(git hash-object uv.lock)
-                  repo_api="repos/$GITHUB_REPOSITORY"
-
-                  # matching-refs answers 200 with an empty list when the branch is absent; git/ref would
-                  # print a 404 error body on stdout.
-                  branch_oid=$(gh api "$repo_api/git/matching-refs/heads/$BRANCH" \
-                      --jq ".[] | select(.ref == \"refs/heads/$BRANCH\") | .object.sha")
-                  if [ -n "$branch_oid" ]; then
-                      parent=$(gh api "$repo_api/commits/$branch_oid" --jq '.parents[0].sha')
-                      blob=$(gh api "$repo_api/git/trees/$branch_oid" --jq '.tree[] | select(.path == "uv.lock") | .sha')
-                      if [ "$parent" = "$base_oid" ] && [ "$blob" = "$new_blob" ]; then
-                          echo "Update branch already holds this lockfile"
-                          up_to_date=true
-                      else
-                          gh api -X PATCH "$repo_api/git/refs/heads/$BRANCH" -f sha="$base_oid" -F force=true > /dev/null
-                      fi
-                  else
-                      gh api "$repo_api/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$base_oid" > /dev/null
-                  fi
-
-                  if [ "${up_to_date:-}" != true ]; then
-                      # The lockfile goes through stdin: Linux caps a single argument at 128 KiB.
-                      base64 -w0 uv.lock | jq -R \
-                          --arg query 'mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }' \
-                          --arg repo "$GITHUB_REPOSITORY" \
-                          --arg branch "$BRANCH" \
-                          --arg headOid "$base_oid" \
-                          '{query: $query, variables: {input: {
-                              branch: {repositoryNameWithOwner: $repo, branchName: $branch},
-                              message: {headline: "chore: update dependencies (uv lock --upgrade)"},
-                              expectedHeadOid: $headOid,
-                              fileChanges: {additions: [{path: "uv.lock", contents: .}]}
-                          }}}' \
-                          | gh api graphql --input - > /dev/null
-                  fi
-
-                  if [ -z "$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number')" ]; then
-                      gh pr create --base "$BASE" --head "$BRANCH" \
-                          --title "Update dependency lockfile" \
-                          --body "Result of \`uv lock --upgrade\`. This pull request is rewritten when the lockfile changes again." \
-                          --label dependencies --assignee paulyhedral
-                  fi
+        uses: sweetrpg/github-actions/.github/workflows/python-update-lockfile.yaml@master
+        secrets: inherit
