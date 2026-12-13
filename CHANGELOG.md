@@ -1,3 +1,11 @@
+## [0.16.1] - 2026-12-13
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.16.0
+- Grant id-token to release and deploy workflow callers
+- Call the shared lockfile update workflow
+- Drop the pull_request trigger from tag-release
 ## [0.16.0] - 2026-12-02
 
 ### 🚀 Features
