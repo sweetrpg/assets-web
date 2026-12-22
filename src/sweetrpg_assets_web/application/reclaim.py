@@ -63,6 +63,7 @@ def _edit_session_client() -> redis.Redis:
         host=host,
         port=current_app.config["EDIT_SESSION_REDIS_PORT"],
         db=current_app.config["EDIT_SESSION_REDIS_DB"],
+        password=current_app.config.get("EDIT_SESSION_REDIS_PASS"),
         decode_responses=True,
     )
 

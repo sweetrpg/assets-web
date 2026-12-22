@@ -338,3 +338,48 @@ _VALID_HASHES = b'{"coverAssetHashes": [], "sampleAssetHashes": []}'
 )
 def test_reclaim_deletes_nothing_on_bad_hash_pending_response(reclaim_app, caplog, body, status):
     _assert_aborts_without_deleting(reclaim_app, caplog, _serve(body, status))
+
+
+def test_reclaim_passes_the_edit_session_password_to_redis(reclaim_app, monkeypatch):
+    seen = {}
+
+    class FakeRedis:
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+
+        def scan_iter(self, match=None):
+            return iter(())
+
+    monkeypatch.setattr(redis_lib, "Redis", FakeRedis)
+    reclaim_app.config["EDIT_SESSION_REDIS_PASS"] = "s3cret"
+    catalog_api = _make_catalog_api([], [])
+    reclaim_app.config["CATALOG_API_URL"] = f"http://127.0.0.1:{catalog_api.server_port}"
+    _stage(reclaim_app, "cover-staged", "orphan-1")
+
+    resp = reclaim_app.test_client().post(
+        "/admin/reclaim-staged-assets", headers={"X-Reclaim-Token": RECLAIM_TOKEN}
+    )
+    assert resp.status_code == 200
+    assert seen["password"] == "s3cret"
+    catalog_api.shutdown()
+
+
+def test_reclaim_deletes_nothing_when_redis_rejects_auth(reclaim_app, monkeypatch):
+    class RejectingRedis:
+        def __init__(self, **kwargs):
+            pass
+
+        def scan_iter(self, match=None):
+            raise redis_lib.exceptions.AuthenticationError("Authentication required.")
+
+    monkeypatch.setattr(redis_lib, "Redis", RejectingRedis)
+    catalog_api = _make_catalog_api([], [])
+    reclaim_app.config["CATALOG_API_URL"] = f"http://127.0.0.1:{catalog_api.server_port}"
+    _stage(reclaim_app, "cover-staged", "orphan-1")
+
+    resp = reclaim_app.test_client().post(
+        "/admin/reclaim-staged-assets", headers={"X-Reclaim-Token": RECLAIM_TOKEN}
+    )
+    assert resp.status_code == 503
+    assert _asset_dir_exists(reclaim_app, "cover-staged", "orphan-1")
+    catalog_api.shutdown()

@@ -48,6 +48,8 @@ spec:
                             name: web-cache
                       - secretRef:
                             name: web-shared-session
+                      - secretRef:
+                            name: web-edit-session
                   env: []
                   ports:
                       - containerPort: 8081
