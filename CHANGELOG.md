@@ -1,3 +1,12 @@
+## [0.16.2] - 2026-12-22
+
+### 🐛 Bug Fixes
+
+- *(assets-web)* Authenticate to the edit-session Redis in the reclaim job
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.16.1
 ## [0.16.1] - 2026-12-13
 
 ### ⚙️ Miscellaneous Tasks
