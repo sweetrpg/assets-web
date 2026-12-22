@@ -116,5 +116,6 @@ class BaseConfig(object):
     EDIT_SESSION_REDIS_HOST = os.environ.get(constants.EDIT_SESSION_REDIS_HOST)
     EDIT_SESSION_REDIS_PORT = int(os.environ.get(constants.EDIT_SESSION_REDIS_PORT) or 6379)
     EDIT_SESSION_REDIS_DB = int(os.environ.get(constants.EDIT_SESSION_REDIS_DB) or 2)
+    EDIT_SESSION_REDIS_PASS = os.environ.get(constants.EDIT_SESSION_REDIS_PASS)
     CATALOG_API_URL = os.environ.get(constants.CATALOG_API_URL)
     RECLAIM_JOB_TOKEN = os.environ.get(constants.RECLAIM_JOB_TOKEN)

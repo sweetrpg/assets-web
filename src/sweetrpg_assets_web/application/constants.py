@@ -64,6 +64,7 @@ SHARED_SESSION_REDIS_PASS = "SHARED_SESSION_REDIS_PASS"
 EDIT_SESSION_REDIS_HOST = "EDIT_SESSION_REDIS_HOST"
 EDIT_SESSION_REDIS_PORT = "EDIT_SESSION_REDIS_PORT"
 EDIT_SESSION_REDIS_DB = "EDIT_SESSION_REDIS_DB"
+EDIT_SESSION_REDIS_PASS = "EDIT_SESSION_REDIS_PASS"
 
 # catalog-api base URL, used by the staged-asset reclaim job to check whether a pending
 # submission still references a staged cover/sample before deleting it.
