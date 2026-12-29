@@ -2,6 +2,11 @@
 
 Thanks for considering a contribution to `assets-web`.
 
+The [SweetRPG contribution policy](https://github.com/sweetrpg/.github/blob/master/CONTRIBUTING.md)
+applies to this repo. Read it first: it covers signing, commit messages, AI-assisted work, review,
+and credit. **All commits must be signed**, with a signature GitHub shows as Verified; we can't
+merge a PR without that. This file covers what is specific to `assets-web`.
+
 ## Branching
 
 This repo follows the sweetrpg platform's git-flow convention:
@@ -20,25 +25,12 @@ git push -u origin feature/my-change
 # open a PR: feature/my-change -> develop
 ```
 
-## Commit messages
-
-Use [Conventional Commits](https://www.conventionalcommits.org/):
-
-```
-<type>(<scope>): <description>
-```
-
 ## Running checks locally
 
 ```bash
-pip install -r requirements/tests.txt -e .
-python -m pytest tests
+make init              # install dependencies with uv
+uv run pytest tests    # needs Redis
 ```
 
 A local Redis is required (used for caching, sessions, and rate limiting) - `redis-server` on
 `localhost:6379` with no auth is sufficient for tests.
-
-## Pull requests
-
-CI runs automatically on PRs targeting `develop`. Once checks pass, it can be merged (auto-merge
-is enabled once required checks pass).
